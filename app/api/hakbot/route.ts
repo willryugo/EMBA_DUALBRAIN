@@ -15,7 +15,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod/v4";
-import { loadTerm2, retrieveTerm1 } from "@/lib/hakbot/kb";
+import { loadTerm2, retrieveTerm1, diagnoseTerm1, isSolutionQ } from "@/lib/hakbot/kb";
 import { noClock, retrieve, resolveRefs, type Ref } from "@/lib/hakbot/rag";
 import { appendLog } from "@/lib/hakbot/log";
 
@@ -236,6 +236,7 @@ const RULES = `너는 「학술봇」이다. 연세대 EMBA 17기 학술국이 �
   · ⚠️ 함정 1줄 — 이 처방이 실패하는 흔한 경우.
 - 수업 케이스(자라·도요타·호카·애플·보잉·삼성전자·크로거 등)가 닮았으면 「자라처럼 …」으로 한 줄 비유해 붙인다. 케이스 내용은 근거 조각에 있는 것만.
 - 숫자를 지어내지 않는다(효과 %·금액은 근거에 있을 때만). 처방은 「수업 개념을 이 상황에 적용한 학술국 제안」이며 교수님 말씀이 아님을 sources.kind 「학술국 적용」으로 구분한다. 개념 출처 조각은 refs 에 넣는다.
+- <듀얼브레인_진단>이 붙어 있으면 그 진단카드가 1학기 수업에서 뽑은 가장 가까운 개념이다. 질문 상황과 실제로 맞는 카드만 골라(안 맞으면 버린다) 🔎 줄 하나에 「개념 — 한 줄 · 교수님(과목, 1학기)」로 쓰고, 그 카드의 처방 한 줄·점검 항목을 질문한 회사 상황에 맞게 고쳐 🛠 줄에 녹인다. 마지막에 ✅ 줄 하나로 「오늘 바로 점검: 항목 · 항목 · 항목」(점검 칸에서 고른 것)을 붙인다. 2학기 근거 조각과 겹치면 2학기 것을 앞에 두고 1학기 카드는 보탠다. sources 에는 kind 「학술국 적용」, where 「1학기 이론카드」, what 에 개념 이름.
 - 영업·가격·거래처 질문이면 table 로 4단계 위치를 보여 준다: headers 「단계 · 지금 모습 · 올라가려면」, 행 4개(가격·제품·솔루션·비전), 질문한 상황이 어디쯤인지 「지금 모습」 칸에.
 - follow 는 상황을 좁히는 질문 2~3개(업종·규모·이미 해 본 것) — 예: 「거래처가 대기업인지 중소기업인지 알려 주세요」 대신 「대기업 거래처면 어떻게 달라져?」처럼 원우가 누를 수 있는 질문형으로.
 - 「A냐 B냐」 선택 고민(인수 vs 직접 구축, 내재화 vs 외주 등)은 근거 없이 한쪽을 권하지 않는다. 수업 개념으로 판단 기준 3~4개를 세우고, 어떤 조건이면 A·어떤 조건이면 B인지 table(headers 「기준 · A가 맞을 때 · B가 맞을 때」)로 보여 준다. 그 table 이 있으면 4단계 table 은 생략.
@@ -289,6 +290,8 @@ export async function POST(req: Request) {
   const [term2, rag] = await Promise.all([loadTerm2(), retrieve(q, { team: teamIn }).catch((e) => { console.log("[hakbot] 검색 실패:", String(e).slice(0, 200)); return null; })]);
   // 1학기 조별 케이스(42장)는 꾸러미에 없어서 예전 낱말 검색으로 붙인다. 꾸러미가 안 열려도 예전처럼 돈다.
   const term1 = !rag || rag.term1 ? retrieveTerm1(q) : "";
+  // 듀얼브레인 진단(12/21) — 경영 고민 질문이면 두 번째 뇌 추천 엔진이 고른 카드 3장을 재료로 붙인다.
+  const diag = isSolutionQ(q) ? diagnoseTerm1(q) : "";
   const kbText =
     `<자료 기준="${term2?.updated ?? "?"}">\n` +
     `<2학기_과목별_한장>\n${JSON.stringify(term2?.courses ?? [])}\n</2학기_과목별_한장>\n` +
@@ -298,6 +301,7 @@ export async function POST(req: Request) {
   const userContent =
     (rag ? rag.context + "\n\n" : "") +
     (term1 ? `<1학기_관련_카드>\n${term1}\n</1학기_관련_카드>\n\n` : "") +
+    (diag ? `<듀얼브레인_진단>\n${diag}\n</듀얼브레인_진단>\n\n` : "") +
     `오늘: ${todayKo()}${rag?.team ? ` · 질문한 원우: ${rag.team}` : ""}
 질문: ${q}`;
   const client = new Anthropic({ apiKey: key });
