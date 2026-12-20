@@ -261,7 +261,8 @@ export function seoulToday(d = new Date()) {
 }
 
 interface Win { from: string; to: string; label: string; past: number }
-const SEM_END = "2026-12-31";
+// 2학기가 12/19에 끝나 「남은 학기」는 3학기(2027년 1학기) 종강·여름 GSP까지 본다(12/20).
+const SEM_END = "2027-06-30";
 /** 질문의 시점 말(오늘·내일·이번 주·다음 주·N월·남은)을 날짜 구간으로. 없으면 앞으로 3주 + 시험·발표는 전부. */
 export function timeWindow(q: string, today: string): Win {
   const s = q.replace(/\s+/g, "");
@@ -286,6 +287,7 @@ export function timeWindow(q: string, today: string): Win {
     const to = addDays(mm === 12 ? "2027-01-01" : `2026-${String(mm + 1).padStart(2, "0")}-01`, -1);
     return { from: today, to, label: "이번 달", past };
   }
+  if (/3학기|다음\s*학기|내년|2027|GSP|싱가|바르셀로나|방학/i.test(s)) return { from: today, to: SEM_END, label: "3학기까지", past };
   if (/남은|앞으로|다가오|전체|모든|모두|순서|학기|일정|언제|기말|종강/.test(s)) return { from: today, to: SEM_END, label: "남은 학기", past };
   return { from: today, to: addDays(today, 21), label: "앞으로 3주", past };
 }
