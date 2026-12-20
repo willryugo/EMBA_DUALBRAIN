@@ -89,6 +89,8 @@ export function isSolutionQ(q: string): boolean {
   return /우리 ?회사|회사에|회사가|거래처|고객이|직원|팀장|팀원|매출|재고|단가|가격|마진|원가|이익|광고비|비용|투자|도입|협업|이직|퇴사|환율|금리|고민|안 ?남|안 ?팔|떨어지|줄어|이탈|불만|갈등|어떻게 ?(하|해|대응|대비|따|정)|어디부터|뭐부터|방법|해야|안 ?해요|대비/.test(q);
 }
 
+const KO1: Record<string, string> = { "Managing People & Org": "조직행동", "Business Analytics": "비즈니스 애널리틱스", "Business Ethics": "기업윤리", "Management Science": "경영과학", "Business Economics": "경영경제학", "Marketing Management": "마케팅관리", "Financial Accounting": "재무회계" };
+
 /** 듀얼브레인 진단 — 「두 번째 뇌」 추천 엔진(별칭·의미 이웃·분야 추론)으로 고른 이론카드 3장을
  *  상황·처방 한 줄·점검표까지 붙여 돌려준다. 학술봇 화면은 그대로 두고 답의 재료로만 쓴다(12/21). */
 export function diagnoseTerm1(q: string): string {
@@ -104,7 +106,7 @@ export function diagnoseTerm1(q: string): string {
     if (!c) continue;
     const check = Array.isArray(c.checklist) ? (c.checklist as string[]).slice(0, 3).join(" / ") : "";
     lines.push(
-      `[진단카드 ${id}] ${c.course} · ${c.professor} 교수님(1학기) · 개념: ${clip(c.concept, 60)}` +
+      `[진단카드 ${id}] ${KO1[String(c.course)] ?? c.course} · ${c.professor} 교수님(1학기) · 개념: ${clip(c.concept, 60)}` +
       (c.problem_scene ? ` · 이런 상황: ${clip(c.problem_scene, 120)}` : "") +
       (c.decision ? ` · 처방 한 줄: ${clip(c.decision, 140)}` : "") +
       (check ? ` · 점검: ${clip(check, 160)}` : "") +
