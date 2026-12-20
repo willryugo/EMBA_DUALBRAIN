@@ -7,6 +7,8 @@
 //
 // ⚠ readFileSync 경로는 문자열 그대로 둔다 — 인자로 받는 범용 함수로 만들면
 //   Vercel 파일 추적이 경로를 못 읽어 운영에서 파일이 빠진다(2026-10-01 gi-board 함정).
+import { recommendCards } from "@/lib/recommend";
+import type { Card as BrainCard } from "@/lib/types";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -80,6 +82,36 @@ const clip = (s: unknown, n: number) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
   return t.length > n ? t.slice(0, n) + "…" : t;
 };
+
+/** 경영 고민 질문인지 — 일정·과제·시험 질문은 뺀다. */
+export function isSolutionQ(q: string): boolean {
+  if (/시험|과제|마감|제출|일정|언제|몇 ?시|출석|결석|범위|러너스|GSP|개강|종강|회차/.test(q)) return false;
+  return /우리 ?회사|회사에|회사가|거래처|고객이|직원|팀장|팀원|매출|재고|단가|가격|마진|원가|이익|광고비|비용|투자|도입|협업|이직|퇴사|환율|금리|고민|안 ?남|안 ?팔|떨어지|줄어|이탈|불만|갈등|어떻게 ?(하|해|대응|대비|따|정)|어디부터|뭐부터|방법|해야|안 ?해요|대비/.test(q);
+}
+
+/** 듀얼브레인 진단 — 「두 번째 뇌」 추천 엔진(별칭·의미 이웃·분야 추론)으로 고른 이론카드 3장을
+ *  상황·처방 한 줄·점검표까지 붙여 돌려준다. 학술봇 화면은 그대로 두고 답의 재료로만 쓴다(12/21). */
+export function diagnoseTerm1(q: string): string {
+  const { cards } = loadTerm1();
+  if (!cards.length) return "";
+  let rec;
+  try { rec = recommendCards(q, cards as unknown as BrainCard[]); } catch { return ""; }
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const lines: string[] = [];
+  if (rec.inferredDomain) lines.push(`분야 추정: ${rec.inferredDomain}`);
+  for (const id of rec.ids.slice(0, 3)) {
+    const c = byId.get(id) as Record<string, unknown> | undefined;
+    if (!c) continue;
+    const check = Array.isArray(c.checklist) ? (c.checklist as string[]).slice(0, 3).join(" / ") : "";
+    lines.push(
+      `[진단카드 ${id}] ${c.course} · ${c.professor} 교수님(1학기) · 개념: ${clip(c.concept, 60)}` +
+      (c.problem_scene ? ` · 이런 상황: ${clip(c.problem_scene, 120)}` : "") +
+      (c.decision ? ` · 처방 한 줄: ${clip(c.decision, 140)}` : "") +
+      (check ? ` · 점검: ${clip(check, 160)}` : "") +
+      (rec.evidence?.[id] ? ` · 고른 이유: ${clip(rec.evidence[id], 80)}` : ""));
+  }
+  return lines.length > (rec.inferredDomain ? 1 : 0) ? lines.join("\n") : "";
+}
 
 /** 1학기 카드·케이스 중 질문과 가까운 것 몇 장을 짧게 요약해 돌려준다. */
 export function retrieveTerm1(q: string, nCards = 5, nCases = 2): string {
